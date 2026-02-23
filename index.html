@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Background Remover Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+        }
+        
+        body {
+            background-color: #f8fafc;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        .drop-zone {
+            transition: all 0.3s ease;
+            border: 2px dashed #cbd5e1;
+        }
+
+        .drop-zone.drag-over {
+            border-color: var(--primary);
+            background-color: #eef2ff;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .checkered-bg {
+            background-image: linear-gradient(45deg, #e5e7eb 25%, transparent 25%), 
+                              linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #e5e7eb 75%), 
+                              linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        /* Modal Styles */
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-overlay.active { display: flex; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal-overlay">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 m-4">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-gray-800">API Settings</h3>
+                <button onclick="toggleSettings()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">OpenRouter API Key</label>
+                    <input type="password" id="or-api-key" placeholder="sk-or-v1-..." 
+                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Model Name</label>
+                    <input type="text" id="or-model-name" placeholder="e.g., google/gemini-2.5-flash" 
+                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <p class="text-xs text-gray-400 mt-1">Manual input required (e.g., openai/gpt-4o)</p>
+                </div>
+            </div>
+
+            <div class="mt-8 flex gap-3">
+                <button onclick="saveSettings()" class="flex-1 bg-indigo-600 text-white py-2 rounded-lg font-bold hover:bg-indigo-700 transition">
+                    Save Configuration
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="sticky top-0 z-50 glass-card border-b border-gray-200">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center gap-2">
+                    <div class="bg-indigo-600 p-2 rounded-lg">
+                        <i class="fas fa-magic text-white text-xl"></i>
+                    </div>
+                    <span class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-purple-600">
+                        BG Remover Pro
+                    </span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <button onclick="toggleSettings()" class="p-2 text-gray-500 hover:text-indigo-600 transition text-xl">
+                        <i class="fas fa-cog"></i>
+                    </button>
+                    <button class="hidden md:block bg-indigo-600 text-white px-5 py-2 rounded-full hover:bg-indigo-700 transition shadow-lg shadow-indigo-200">
+                        Get Started
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-grow container mx-auto px-4 py-12 max-w-5xl">
+        <!-- Header -->
+        <div class="text-center mb-12">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-gray-900 mb-4 tracking-tight">
+                Remove Image Backgrounds <span class="text-indigo-600">Instantly</span>
+            </h1>
+            <p class="text-lg text-gray-600 max-w-2xl mx-auto">
+                Upload your image and let our advanced AI handle the rest.
+            </p>
+        </div>
+
+        <!-- Upload Section -->
+        <div id="upload-container" class="bg-white rounded-3xl shadow-xl p-8 border border-gray-100">
+            <div id="drop-zone" class="drop-zone relative rounded-2xl p-12 text-center flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50">
+                <input type="file" id="file-input" class="hidden" accept="image/*">
+                
+                <div class="bg-indigo-50 w-20 h-20 rounded-full flex items-center justify-center mb-6">
+                    <i class="fas fa-cloud-upload-alt text-indigo-500 text-3xl"></i>
+                </div>
+                
+                <h3 class="text-xl font-semibold text-gray-800 mb-2">Upload an image</h3>
+                <p class="text-gray-500 mb-6">Drag and drop or click to browse</p>
+                
+                <button onclick="document.getElementById('file-input').click()" class="bg-indigo-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-indigo-700 transition">
+                    Select File
+                </button>
+            </div>
+        </div>
+
+        <!-- Processing State -->
+        <div id="processing-container" class="hidden bg-white rounded-3xl shadow-xl p-12 text-center border border-gray-100">
+            <div class="flex flex-col items-center">
+                <div class="relative w-24 h-24 mb-6">
+                    <div class="absolute inset-0 rounded-full border-4 border-indigo-100"></div>
+                    <div class="absolute inset-0 rounded-full border-4 border-indigo-600 border-t-transparent animate-spin"></div>
+                    <i class="fas fa-brain absolute inset-0 flex items-center justify-center text-indigo-600 text-2xl"></i>
+                </div>
+                <h3 class="text-2xl font-bold text-gray-800 mb-2">AI is Thinking...</h3>
+                <p class="text-gray-500" id="status-text">Processing your request via OpenRouter.</p>
+                <div class="w-full max-w-md bg-gray-100 h-2 rounded-full mt-8 overflow-hidden">
+                    <div id="progress-bar" class="bg-indigo-600 h-full w-0 transition-all duration-500"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Result Section -->
+        <div id="result-container" class="hidden space-y-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="bg-white rounded-2xl shadow-lg p-4 border border-gray-100">
+                    <h4 class="text-sm font-bold text-gray-400 uppercase mb-3 tracking-widest">Original</h4>
+                    <div class="rounded-xl overflow-hidden aspect-square bg-gray-50 flex items-center justify-center">
+                        <img id="original-preview" src="" alt="Original" class="max-w-full max-h-full object-contain">
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-2xl shadow-lg p-4 border border-gray-100">
+                    <h4 class="text-sm font-bold text-gray-400 uppercase mb-3 tracking-widest">Result</h4>
+                    <div class="rounded-xl overflow-hidden aspect-square checkered-bg flex items-center justify-center relative">
+                        <img id="result-image" src="" alt="Result" class="max-w-full max-h-full object-contain z-10">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat / Interaction Area -->
+            <div class="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden">
+                <div class="p-4 border-b border-gray-100 bg-gray-50 flex items-center gap-2">
+                    <i class="fas fa-comments text-indigo-500"></i>
+                    <h3 class="font-bold text-gray-700">Chat with AI about this Image</h3>
+                </div>
+                <div id="chat-history" class="p-6 max-h-60 overflow-y-auto space-y-4 text-sm">
+                    <div class="text-gray-400 italic">No questions yet. Ask anything about the subject or background!</div>
+                </div>
+                <div class="p-4 bg-white border-t border-gray-100 flex gap-2">
+                    <input type="text" id="chat-input" placeholder="Ask a question..." 
+                           class="flex-1 px-4 py-2 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500">
+                    <button id="send-chat" class="bg-indigo-600 text-white px-6 py-2 rounded-xl font-bold hover:bg-indigo-700 transition">
+                        Send
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-4 justify-center items-center">
+                <button id="download-btn" class="w-full sm:w-auto bg-indigo-600 text-white px-10 py-4 rounded-xl font-bold hover:bg-indigo-700 transition flex items-center justify-center gap-3">
+                    <i class="fas fa-download"></i> Download PNG
+                </button>
+                <button onclick="resetApp()" class="w-full sm:w-auto bg-white text-gray-700 border border-gray-200 px-10 py-4 rounded-xl font-bold hover:bg-gray-50 transition flex items-center justify-center gap-3">
+                    <i class="fas fa-redo"></i> Reset
+                </button>
+            </div>
+        </div>
+        
+        <div id="error-message" class="hidden mt-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-600 flex items-center gap-3">
+            <i class="fas fa-exclamation-circle"></i>
+            <span id="error-text">Error message here</span>
+        </div>
+    </main>
+
+    <script>
+        const apiKey = ""; // Default environment key
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'bg-remover-pro';
+
+        const elements = {
+            upload: document.getElementById('upload-container'),
+            processing: document.getElementById('processing-container'),
+            result: document.getElementById('result-container'),
+            fileInput: document.getElementById('file-input'),
+            originalPreview: document.getElementById('original-preview'),
+            resultImage: document.getElementById('result-image'),
+            progressBar: document.getElementById('progress-bar'),
+            statusText: document.getElementById('status-text'),
+            errorMsg: document.getElementById('error-message'),
+            errorText: document.getElementById('error-text'),
+            modal: document.getElementById('settings-modal'),
+            orKey: document.getElementById('or-api-key'),
+            orModel: document.getElementById('or-model-name'),
+            chatInput: document.getElementById('chat-input'),
+            chatHistory: document.getElementById('chat-history'),
+            sendChat: document.getElementById('send-chat')
+        };
+
+        let currentImageBase64 = null;
+        let processedImageBase64 = null;
+
+        // --- Settings Management ---
+        function toggleSettings() {
+            elements.modal.classList.toggle('active');
+        }
+
+        function saveSettings() {
+            localStorage.setItem('or_api_key', elements.orKey.value);
+            localStorage.setItem('or_model_name', elements.orModel.value);
+            toggleSettings();
+            showStatus("Settings saved successfully!", "bg-green-50 text-green-600");
+        }
+
+        function loadSettings() {
+            elements.orKey.value = localStorage.getItem('or_api_key') || "";
+            elements.orModel.value = localStorage.getItem('or_model_name') || "";
+        }
+
+        function getSettings() {
+            return {
+                key: localStorage.getItem('or_api_key'),
+                model: localStorage.getItem('or_model_name')
+            };
+        }
+
+        // --- Core Logic ---
+        document.getElementById('drop-zone').onclick = () => elements.fileInput.click();
+        elements.fileInput.onchange = (e) => {
+            const file = e.target.files[0];
+            if (file) handleFile(file);
+        };
+
+        function handleFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const base64 = e.target.result.split(',')[1];
+                currentImageBase64 = base64;
+                elements.originalPreview.src = e.target.result;
+                processImage();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function processImage() {
+            elements.upload.classList.add('hidden');
+            elements.processing.classList.remove('hidden');
+            elements.errorMsg.classList.add('hidden');
+            updateProgress(30, "Preparing image context...");
+
+            try {
+                const config = getSettings();
+                let result;
+
+                if (config.key && config.model) {
+                    updateProgress(50, `Using OpenRouter: ${config.model}`);
+                    result = await callOpenRouter(currentImageBase64, "Remove the background of this image. Return only the processed image data.", config);
+                } else {
+                    updateProgress(50, "Using default Gemini model...");
+                    result = await callGeminiImageEdit(currentImageBase64, "Remove the background completely. Return the image.");
+                }
+
+                if (result) {
+                    processedImageBase64 = result;
+                    elements.resultImage.src = `data:image/png;base64,${result}`;
+                    updateProgress(100, "Finished!");
+                    setTimeout(() => {
+                        elements.processing.classList.add('hidden');
+                        elements.result.classList.remove('hidden');
+                    }, 500);
+                }
+            } catch (err) {
+                showError(err.message);
+                resetApp();
+            }
+        }
+
+        // Standard Gemini Call
+        async function callGeminiImageEdit(base64, prompt) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${apiKey}`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/png", data: base64 } }] }],
+                    generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
+                })
+            });
+            const data = await response.json();
+            return data.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+        }
+
+        // OpenRouter Call (Supports Chat logic)
+        async function callOpenRouter(base64, userQuery, config, isChat = false) {
+            const url = "https://openrouter.ai/api/v1/chat/completions";
+            const payload = {
+                model: config.model,
+                messages: [
+                    {
+                        role: "user",
+                        content: [
+                            { type: "text", text: userQuery },
+                            { type: "image_url", image_url: { url: `data:image/png;base64,${base64}` } }
+                        ]
+                    }
+                ]
+            };
+
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${config.key}`,
+                    'HTTP-Referer': window.location.origin,
+                    'X-Title': 'BG Remover Pro'
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errData = await response.json();
+                throw new Error(errData.error?.message || "OpenRouter API error");
+            }
+
+            const data = await response.json();
+            
+            // If it's chat, return text. If it's the removal task, we expect the model to potentially 
+            // be a multi-modal editor or we fall back to a specific instruction.
+            // Note: Most OpenRouter models return text. Direct image-to-image on OpenRouter 
+            // depends on specific model capabilities (e.g. gemini-pro-vision vs editing models).
+            if (isChat) {
+                return data.choices[0].message.content;
+            }
+            
+            // For standard background removal, if the model just returns text, we show a message.
+            return data.choices[0].message.content; // Usually text on OpenRouter unless using specific image models
+        }
+
+        // --- Chat Interaction ---
+        elements.sendChat.onclick = async () => {
+            const text = elements.chatInput.value.trim();
+            if (!text) return;
+
+            const config = getSettings();
+            if (!config.key) {
+                showError("Please configure OpenRouter API Key in settings for chat.");
+                return;
+            }
+
+            addChatMessage("User", text);
+            elements.chatInput.value = "";
+            const loadingDiv = addChatMessage("AI", "Thinking...");
+
+            try {
+                // "videoContext" is treated here as the Image context provided
+                const response = await callOpenRouter(currentImageBase64, text, config, true);
+                loadingDiv.innerText = response;
+            } catch (err) {
+                loadingDiv.innerText = "Error: " + err.message;
+            }
+        };
+
+        function addChatMessage(role, text) {
+            if (elements.chatHistory.querySelector('.italic')) elements.chatHistory.innerHTML = "";
+            const div = document.createElement('div');
+            div.className = role === "User" ? "text-right" : "text-left";
+            div.innerHTML = `
+                <div class="inline-block p-3 rounded-2xl ${role === 'User' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-800'}">
+                    <div class="font-bold text-[10px] uppercase opacity-50 mb-1">${role}</div>
+                    <div>${text}</div>
+                </div>
+            `;
+            elements.chatHistory.appendChild(div);
+            elements.chatHistory.scrollTop = elements.chatHistory.scrollHeight;
+            return div.querySelector('div > div:last-child');
+        }
+
+        // --- Utilities ---
+        function updateProgress(percent, text) {
+            elements.progressBar.style.width = `${percent}%`;
+            elements.statusText.innerText = text;
+        }
+
+        function showError(msg) {
+            elements.errorText.innerText = msg;
+            elements.errorMsg.classList.remove('hidden');
+            setTimeout(() => elements.errorMsg.classList.add('hidden'), 5000);
+        }
+
+        function resetApp() {
+            elements.upload.classList.remove('hidden');
+            elements.processing.classList.add('hidden');
+            elements.result.classList.add('hidden');
+            elements.fileInput.value = '';
+            elements.chatHistory.innerHTML = '<div class="text-gray-400 italic">No questions yet. Ask anything about the subject or background!</div>';
+        }
+
+        window.onload = loadSettings;
+    </script>
+</body>
+</html>
+
